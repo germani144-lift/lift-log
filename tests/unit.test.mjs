@@ -231,6 +231,7 @@ test('RIR view: an emptied weight is filled in, and what you typed stays', () =>
   assert.deepEqual(set2({ w: 40, ownW: true, ownR: false, auto: false }), [40, 20], 'your weight stays, reps follow it');
   assert.deepEqual(set2({ w: 44, r: 8, ownW: false, ownR: true, auto: false }), [52, 8], 'your reps stay, weight follows: 69.34 / (1 + 10/30) = 52');
   assert.deepEqual(set2({ w: 44, r: 8, auto: false }), [44, 8], 'a row edited before these flags existed is left alone');
+  assert.deepEqual(set2({ w: '', auto: false }), [48, 11], '…except an empty weight, which is filled in');
 });
 
 test('RIR view: when the weight can’t move enough, the reps follow what you can really do', () => {

@@ -1,1 +1,1 @@
-const VER='2.20'; // app version, bumped automatically by tools/build.py on every change
+const VER='2.21'; // app version, bumped automatically by tools/build.py on every change

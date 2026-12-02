@@ -303,9 +303,11 @@ function adjustRemainingSetsPct(item, j, ex, history, currentSession) {
 const DEFAULT_STEP = 1; // kg, when the exercise has no weight step set
 
 // Which fields of an upcoming set you typed yourself (an emptied field counts as not typed: "fill it in").
-// Rows from before these flags existed only have auto === false for "edited", which means both.
-const ownsWeight = row => row.ownW ?? row.auto === false;
-const ownsReps = row => row.ownR ?? row.auto === false;
+// Rows from before these flags existed only have auto === false for "edited", without saying which field.
+// Those count as yours unless the weight was emptied: then the whole set is filled in again.
+const filled = v => v !== '' && v != null;
+const ownsWeight = row => row.ownW ?? (row.auto === false && filled(row.w));
+const ownsReps = row => row.ownR ?? (row.auto === false && filled(row.w) && filled(row.r));
 
 function adjustRemainingSetsRir(item, j, ex) {
   if (item.mode == 'pct') return;

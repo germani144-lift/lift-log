@@ -200,9 +200,9 @@ async function addExerciseToWorkout(slot, week = 1) {
 // doesn't lock anything: the weight and reps adapt to it.
 function markTyped(row, f, value) {
   if (row.ownW === undefined) {
-    // rows from before these flags: "edited" (auto === false) meant both
-    row.ownW = row.auto === false;
-    row.ownR = row.auto === false;
+    // rows from before these flags: the same reading as ownsWeight / ownsReps in training.js
+    row.ownW = ownsWeight(row);
+    row.ownR = ownsReps(row);
   }
   if (f == 'w' || f == 'p') row.ownW = value !== '';
   if (f == 'r') row.ownR = value !== '';

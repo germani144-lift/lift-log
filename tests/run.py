@@ -535,6 +535,10 @@ def emptied_weight_gets_filled_in_after_the_previous_set(app):
     app.pg.locator(row(2) + "input[data-f=w]").fill("40")          # type a weight on set 3: it stays, reps follow
     app.click(row(1) + "[data-a=log]")
     eq(app.pg.input_value(row(2) + "input[data-f=w]"), "40", "a weight you typed stays")
+    # A workout started on an older version: set 3 marked edited the old way, with its weight emptied.
+    app.js("(()=>{const r=workout.items[0].rows[2];delete r.ownW;delete r.ownR;r.w='';r.auto=false;saveWorkout()})()")
+    app.click(row(1) + "[data-a=undo]"); app.click(row(1) + "[data-a=log]")
+    ok(app.pg.input_value(row(2) + "input[data-f=w]") != "", "an emptied weight from an older version is filled in too")
     eq(app.errors, [])
 
 
