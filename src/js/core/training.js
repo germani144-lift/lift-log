@@ -243,7 +243,8 @@ const WARMUP_RAMP = {
      RIR view: the next sets take the weight you just lifted and the reps you can do there at the target RIR;
                the weight moves one step only when the reps would leave the rep range.
                Each following set assumes you're about 1.5% weaker, for fatigue.
-   Rows: { w, r, rir, pw: planned weight (total load), auto: true until you edit it, done, wu, adj: adjusted }. */
+   Rows: { w, r, rir, pw: planned weight (total load), ownW / ownR: you typed the weight / the reps (those stay;
+   the other one follows), auto: false once you've typed anything, done, wu, adj: adjusted }. */
 
 // A logged set (in total load) that can tell us today's strength. Deliberately not the same test as
 // isWorkingSet (that one is for history): here the RIR must be 0–5 (6 = "5+" doesn't count).
@@ -284,7 +285,7 @@ function adjustRemainingSetsPct(item, j, ex, history, currentSession) {
   const factor = clamp(today / usual, 0.9, 1.1);
   for (let q = j + 1; q < item.rows.length; q++) {
     const row = item.rows[q];
-    if (row.done || row.wu || !row.auto || !(+row.pw > 0)) continue;
+    if (row.done || row.wu || ownsWeight(row) || !(+row.pw > 0)) continue;
     const w = toLoadedWeight(ex, row.pw * factor);
     if (w !== row.w) {
       row.w = w;
@@ -301,6 +302,11 @@ function adjustRemainingSetsPct(item, j, ex, history, currentSession) {
 // RIR on the logged set, only the weight follows; a 5+ set changes nothing.
 const DEFAULT_STEP = 1; // kg, when the exercise has no weight step set
 
+// Which fields of an upcoming set you typed yourself (an emptied field counts as not typed: "fill it in").
+// Rows from before these flags existed only have auto === false for "edited", which means both.
+const ownsWeight = row => row.ownW ?? row.auto === false;
+const ownsReps = row => row.ownR ?? row.auto === false;
+
 function adjustRemainingSetsRir(item, j, ex) {
   if (item.mode == 'pct') return;
   const loggedRow = item.rows[j],
@@ -313,12 +319,14 @@ function adjustRemainingSetsRir(item, j, ex) {
   let setsAhead = 0;
   for (let q = j + 1; q < item.rows.length; q++) {
     const row = item.rows[q];
-    if (row.done || row.wu || !row.auto) continue;
+    const keepWeight = ownsWeight(row),
+      keepReps = ownsReps(row);
+    if (row.done || row.wu || (keepWeight && keepReps)) continue;
     const weightBefore = +withBodyweight(ex, row).w || 0;
-    const base = loggedWeight || weightBefore;
+    const base = keepWeight ? weightBefore : loggedWeight || weightBefore;
 
     if (!canAdjust || !(+row.r > 0) || !hasRir(row)) {
-      if (loggedWeight && loggedWeight !== weightBefore && !(+loggedRow.rir > 5)) {
+      if (!keepWeight && loggedWeight && loggedWeight !== weightBefore && !(+loggedRow.rir > 5)) {
         row.w = toLoadedWeight(ex, loggedWeight);
         row.adj = true;
       }
@@ -328,20 +336,28 @@ function adjustRemainingSetsRir(item, j, ex) {
     const strength = today * Math.pow(0.985, ++setsAhead); // about 1.5% weaker per set, for fatigue
     const repsAtWeight = w => Math.max(1, Math.round(repsAt(strength, w, +row.rir)));
     let weight = base,
+      reps = +row.r;
+    if (keepReps) {
+      // You set the reps: the weight you can do them with at the target RIR.
+      weight = roundToStep(strength * fractionOf1RM(reps, +row.rir), step);
+    } else if (keepWeight) {
+      reps = repsAtWeight(weight); // you set the weight: the reps you can do with it
+    } else {
       reps = repsAtWeight(weight);
-    // Too light: step up while the reps are above the range and the next step still reaches it.
-    for (let k = 0; k < 100 && reps > item.hi; k++) {
-      const heavier = roundToStep(weight + step, step);
-      if (repsAtWeight(heavier) < item.lo) break;
-      weight = heavier;
-      reps = repsAtWeight(weight);
-    }
-    // Too heavy: step down while the reps are below the range and the next step doesn't overshoot it.
-    for (let k = 0; k < 100 && reps < item.lo; k++) {
-      const lighter = roundToStep(weight - step, step);
-      if (!(lighter > 0) || repsAtWeight(lighter) > item.hi) break;
-      weight = lighter;
-      reps = repsAtWeight(weight);
+      // Too light: step up while the reps are above the range and the next step still reaches it.
+      for (let k = 0; k < 100 && reps > item.hi; k++) {
+        const heavier = roundToStep(weight + step, step);
+        if (repsAtWeight(heavier) < item.lo) break;
+        weight = heavier;
+        reps = repsAtWeight(weight);
+      }
+      // Too heavy: step down while the reps are below the range and the next step doesn't overshoot it.
+      for (let k = 0; k < 100 && reps < item.lo; k++) {
+        const lighter = roundToStep(weight - step, step);
+        if (!(lighter > 0) || repsAtWeight(lighter) > item.hi) break;
+        weight = lighter;
+        reps = repsAtWeight(weight);
+      }
     }
     if (reps !== +row.r || weight !== weightBefore) {
       row.r = reps;

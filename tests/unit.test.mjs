@@ -216,6 +216,23 @@ test('RIR view: a lighter set than suggested: the next sets follow it, with real
   assert.deepEqual(plain(it.rows.slice(1).map(r => [r.w, r.r])), [[4, 23], [4, 22]]);
 });
 
+test('RIR view: an emptied weight is filled in, and what you typed stays', () => {
+  // Rows with wide grip, 8–12 reps, 2 kg steps. Set 1: 44 x 13 @ 5 RIR (e1RM 70.4); set 2's weight was emptied.
+  // Set 2: 69.34 -> at 44 kg 15 reps (> 12) -> 46 kg: 13 -> 48 kg: 30 x (69.34/48 - 1) - 2 = 11.3 -> 48 x 11.
+  const rows = { inc: 2, lo: 8, hi: 12, rir: 2 };
+  const set2 = extra => {
+    const it = item('rir', [[44, 13, 5], ['', 8, 2]]);
+    it.rows[0].done = true;
+    Object.assign(it.rows[1], extra);
+    T.adjustRemainingSetsRir(it, 0, rows);
+    return [it.rows[1].w, it.rows[1].r];
+  };
+  assert.deepEqual(set2({ w: '', ownW: false, ownR: false, auto: true }), [48, 11], 'emptied weight: filled in');
+  assert.deepEqual(set2({ w: 40, ownW: true, ownR: false, auto: false }), [40, 20], 'your weight stays, reps follow it');
+  assert.deepEqual(set2({ w: 44, r: 8, ownW: false, ownR: true, auto: false }), [52, 8], 'your reps stay, weight follows: 69.34 / (1 + 10/30) = 52');
+  assert.deepEqual(set2({ w: 44, r: 8, auto: false }), [44, 8], 'a row edited before these flags existed is left alone');
+});
+
 test('RIR view: when the weight can’t move enough, the reps follow what you can really do', () => {
   // Lateral raises, 2 kg steps, 8–12 reps. Planned 4 kg x 12 @ 2; set 1 done at 4 kg x 22 @ 4 RIR.
   // Strength 4 x (1 + 26/30) = 7.47, set 2: 7.35. 23 reps at 4 kg is above 12, but 12 reps needs 5.0 kg -> 6 kg,

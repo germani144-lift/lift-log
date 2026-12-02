@@ -288,8 +288,7 @@ const actions = {
       r.r = 0;
     }
     r.r = Math.max(1, Math.round(+r.r) + +d.d);
-    r.auto = false;
-    delete r.adj;
+    markTyped(r, 'r', r.r);
     $('[data-f=r]', s).value = fmt(r.r);
     saveWorkout();
     updateSetInfo(s);

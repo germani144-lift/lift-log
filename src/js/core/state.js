@@ -14,7 +14,8 @@
  *              { sess, name, pd, rest: rest seconds, restEnd: when the timer ends, items: [item] }
  *     item     one exercise: { exId, mode, lo, hi, rirT: target RIR, rows: [row], hint, bwo: bodyweight added,
  *                ref: reference 1RM for % view, refEst: true if ref is an estimate }
- *     row      one set: { w, r, rir, pw: planned weight (total load), auto: untouched by you, done, id: logged set,
+ *     row      one set: { w, r, rir, pw: planned weight (total load), auto: untouched by you, ownW / ownR: you typed
+ *                the weight / the reps (see markTyped), done, id: logged set,
  *                wu: warm-up, adj: adjusted after an earlier set }
  */
 
@@ -192,6 +193,21 @@ async function addExerciseToWorkout(slot, week = 1) {
     );
   }
   workout.items.push(item);
+}
+
+// You typed `value` into field f ('w', 'p' = % of 1RM, 'r', 'rir') of a set. A typed weight or reps value is
+// kept when later sets adjust; emptying it hands it back to the app. The RIR is your target, so changing it
+// doesn't lock anything: the weight and reps adapt to it.
+function markTyped(row, f, value) {
+  if (row.ownW === undefined) {
+    // rows from before these flags: "edited" (auto === false) meant both
+    row.ownW = row.auto === false;
+    row.ownR = row.auto === false;
+  }
+  if (f == 'w' || f == 'p') row.ownW = value !== '';
+  if (f == 'r') row.ownR = value !== '';
+  row.auto = !(row.ownW || row.ownR);
+  delete row.adj;
 }
 
 // Start a workout: a plan day (planId, dayIndex) or a quick workout (no planId).

@@ -82,12 +82,12 @@ app.addEventListener('input', e => {
     return;
   }
   if (s && t.dataset.f) {
+    // An upcoming set remembers which of its fields you typed: those stay, the rest keep adjusting.
     const r = workout.items[s.dataset.i].rows[s.dataset.j],
       f = t.dataset.f;
     const it = workout.items[s.dataset.i],
       v = t.value === '' ? '' : +t.value;
-    r.auto = false;
-    delete r.adj;
+    markTyped(r, f, v);
     if (f == 'p') {
       // % of 1RM typed: work out the kg in whole kilos (minus bodyweight where it's included), shown in the kg field.
       r.w = v === '' ? '' : it.ref > 0 ? Math.max(0, Math.round((v / 100) * it.ref - (it.bwo || 0))) : '';

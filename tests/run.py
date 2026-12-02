@@ -521,6 +521,24 @@ def lighter_set_next_sets_follow_with_realistic_reps(app):
 
 
 @test
+def emptied_weight_gets_filled_in_after_the_previous_set(app):
+    app.new_exercise("Rows", inc=2, lo=8, hi=12)
+    app.seed_sets("Rows", [[(40, 13, 5)] * 2])
+    app.tab("Train"); app.click("[data-a=start]"); app.click("[data-a=pickAdd]"); app.click("#plist .chip")
+    row = lambda j: f'.set[data-j="{j}"] >> '
+    app.pg.locator(row(1) + "input[data-f=w]").fill("")          # empty set 2's weight
+    app.pg.locator(row(0) + "input[data-f=w]").fill("44"); app.pg.locator(row(0) + "input[data-f=r]").fill("13")
+    app.pg.select_option(row(0) + "[data-f=rir]", "5")
+    app.click(row(0) + "[data-a=log]")
+    eq((app.pg.input_value(row(1) + "input[data-f=w]"), app.pg.input_value(row(1) + "input[data-f=r]")), ("48", "11"),
+       "set 2 gets a weight and reps from set 1 (44 x 13 @ 5)")
+    app.pg.locator(row(2) + "input[data-f=w]").fill("40")          # type a weight on set 3: it stays, reps follow
+    app.click(row(1) + "[data-a=log]")
+    eq(app.pg.input_value(row(2) + "input[data-f=w]"), "40", "a weight you typed stays")
+    eq(app.errors, [])
+
+
+@test
 def rir_is_picked_and_5plus_is_ignored_for_suggestions(app):
     app.new_exercise("Squat", lo=5, hi=8)
     app.seed_sets("Squat", [[(100, 6, 2)] * 3] * 2)

@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-ZnEKMI0JlNQnm3W5ghITjzJz5q23k2rKGoUg2hJdPA4='; style-src 'unsafe-inline'; img-src 'self' data:; manifest-src 'self'; font-src 'self'; connect-src 'self' https://api.github.com; worker-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-NJlCg6tFa+DLwB5dyCikiJb33ep3zjfSHPnk1Zi/UIo='; style-src 'unsafe-inline'; img-src 'self' data:; manifest-src 'self'; font-src 'self'; connect-src 'self' https://api.github.com; worker-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#12161c" media="(prefers-color-scheme: dark)"><meta name="theme-color" content="#eceff3" media="(prefers-color-scheme: light)">
 <link rel="manifest" href="manifest.webmanifest">
@@ -1121,7 +1121,7 @@ nav button.nx {
 </style></head>
 <body><div id="splash" aria-hidden="true"><img src="icon-192.png" width="132" height="132" alt=""><b>Lift Log</b><span id="sver"></span><div class="bb"><i class="pl pb"></i><i class="pl pr"></i><i class="sl"></i><div class="shaft"><i></i><i></i><i></i><i></i><i></i></div><i class="sl"></i><i class="pl pr"></i><i class="pl pb"></i></div></div><div id="app"></div><div id="toast" hidden></div>
 <script>
-const VER='2.19'; // app version, bumped automatically by tools/build.py on every change
+const VER='2.20'; // app version, bumped automatically by tools/build.py on every change
 /* Turning numbers and dates into text. Pure functions, no DOM. */
 
 // A number for display: at most 2 decimals, no trailing zeros; '' for empty or invalid input.
@@ -1510,7 +1510,8 @@ const WARMUP_RAMP = {
      RIR view: the next sets take the weight you just lifted and the reps you can do there at the target RIR;
                the weight moves one step only when the reps would leave the rep range.
                Each following set assumes you're about 1.5% weaker, for fatigue.
-   Rows: { w, r, rir, pw: planned weight (total load), auto: true until you edit it, done, wu, adj: adjusted }. */
+   Rows: { w, r, rir, pw: planned weight (total load), ownW / ownR: you typed the weight / the reps (those stay;
+   the other one follows), auto: false once you've typed anything, done, wu, adj: adjusted }. */
 
 // A logged set (in total load) that can tell us today's strength. Deliberately not the same test as
 // isWorkingSet (that one is for history): here the RIR must be 0–5 (6 = "5+" doesn't count).
@@ -1551,7 +1552,7 @@ function adjustRemainingSetsPct(item, j, ex, history, currentSession) {
   const factor = clamp(today / usual, 0.9, 1.1);
   for (let q = j + 1; q < item.rows.length; q++) {
     const row = item.rows[q];
-    if (row.done || row.wu || !row.auto || !(+row.pw > 0)) continue;
+    if (row.done || row.wu || ownsWeight(row) || !(+row.pw > 0)) continue;
     const w = toLoadedWeight(ex, row.pw * factor);
     if (w !== row.w) {
       row.w = w;
@@ -1568,6 +1569,11 @@ function adjustRemainingSetsPct(item, j, ex, history, currentSession) {
 // RIR on the logged set, only the weight follows; a 5+ set changes nothing.
 const DEFAULT_STEP = 1; // kg, when the exercise has no weight step set
 
+// Which fields of an upcoming set you typed yourself (an emptied field counts as not typed: "fill it in").
+// Rows from before these flags existed only have auto === false for "edited", which means both.
+const ownsWeight = row => row.ownW ?? row.auto === false;
+const ownsReps = row => row.ownR ?? row.auto === false;
+
 function adjustRemainingSetsRir(item, j, ex) {
   if (item.mode == 'pct') return;
   const loggedRow = item.rows[j],
@@ -1580,12 +1586,14 @@ function adjustRemainingSetsRir(item, j, ex) {
   let setsAhead = 0;
   for (let q = j + 1; q < item.rows.length; q++) {
     const row = item.rows[q];
-    if (row.done || row.wu || !row.auto) continue;
+    const keepWeight = ownsWeight(row),
+      keepReps = ownsReps(row);
+    if (row.done || row.wu || (keepWeight && keepReps)) continue;
     const weightBefore = +withBodyweight(ex, row).w || 0;
-    const base = loggedWeight || weightBefore;
+    const base = keepWeight ? weightBefore : loggedWeight || weightBefore;
 
     if (!canAdjust || !(+row.r > 0) || !hasRir(row)) {
-      if (loggedWeight && loggedWeight !== weightBefore && !(+loggedRow.rir > 5)) {
+      if (!keepWeight && loggedWeight && loggedWeight !== weightBefore && !(+loggedRow.rir > 5)) {
         row.w = toLoadedWeight(ex, loggedWeight);
         row.adj = true;
       }
@@ -1595,20 +1603,28 @@ function adjustRemainingSetsRir(item, j, ex) {
     const strength = today * Math.pow(0.985, ++setsAhead); // about 1.5% weaker per set, for fatigue
     const repsAtWeight = w => Math.max(1, Math.round(repsAt(strength, w, +row.rir)));
     let weight = base,
+      reps = +row.r;
+    if (keepReps) {
+      // You set the reps: the weight you can do them with at the target RIR.
+      weight = roundToStep(strength * fractionOf1RM(reps, +row.rir), step);
+    } else if (keepWeight) {
+      reps = repsAtWeight(weight); // you set the weight: the reps you can do with it
+    } else {
       reps = repsAtWeight(weight);
-    // Too light: step up while the reps are above the range and the next step still reaches it.
-    for (let k = 0; k < 100 && reps > item.hi; k++) {
-      const heavier = roundToStep(weight + step, step);
-      if (repsAtWeight(heavier) < item.lo) break;
-      weight = heavier;
-      reps = repsAtWeight(weight);
-    }
-    // Too heavy: step down while the reps are below the range and the next step doesn't overshoot it.
-    for (let k = 0; k < 100 && reps < item.lo; k++) {
-      const lighter = roundToStep(weight - step, step);
-      if (!(lighter > 0) || repsAtWeight(lighter) > item.hi) break;
-      weight = lighter;
-      reps = repsAtWeight(weight);
+      // Too light: step up while the reps are above the range and the next step still reaches it.
+      for (let k = 0; k < 100 && reps > item.hi; k++) {
+        const heavier = roundToStep(weight + step, step);
+        if (repsAtWeight(heavier) < item.lo) break;
+        weight = heavier;
+        reps = repsAtWeight(weight);
+      }
+      // Too heavy: step down while the reps are below the range and the next step doesn't overshoot it.
+      for (let k = 0; k < 100 && reps < item.lo; k++) {
+        const lighter = roundToStep(weight - step, step);
+        if (!(lighter > 0) || repsAtWeight(lighter) > item.hi) break;
+        weight = lighter;
+        reps = repsAtWeight(weight);
+      }
     }
     if (reps !== +row.r || weight !== weightBefore) {
       row.r = reps;
@@ -1659,7 +1675,8 @@ function setInfo(row, ex, testedPr) {
  *              { sess, name, pd, rest: rest seconds, restEnd: when the timer ends, items: [item] }
  *     item     one exercise: { exId, mode, lo, hi, rirT: target RIR, rows: [row], hint, bwo: bodyweight added,
  *                ref: reference 1RM for % view, refEst: true if ref is an estimate }
- *     row      one set: { w, r, rir, pw: planned weight (total load), auto: untouched by you, done, id: logged set,
+ *     row      one set: { w, r, rir, pw: planned weight (total load), auto: untouched by you, ownW / ownR: you typed
+ *                the weight / the reps (see markTyped), done, id: logged set,
  *                wu: warm-up, adj: adjusted after an earlier set }
  */
 
@@ -1837,6 +1854,21 @@ async function addExerciseToWorkout(slot, week = 1) {
     );
   }
   workout.items.push(item);
+}
+
+// You typed `value` into field f ('w', 'p' = % of 1RM, 'r', 'rir') of a set. A typed weight or reps value is
+// kept when later sets adjust; emptying it hands it back to the app. The RIR is your target, so changing it
+// doesn't lock anything: the weight and reps adapt to it.
+function markTyped(row, f, value) {
+  if (row.ownW === undefined) {
+    // rows from before these flags: "edited" (auto === false) meant both
+    row.ownW = row.auto === false;
+    row.ownR = row.auto === false;
+  }
+  if (f == 'w' || f == 'p') row.ownW = value !== '';
+  if (f == 'r') row.ownR = value !== '';
+  row.auto = !(row.ownW || row.ownR);
+  delete row.adj;
 }
 
 // Start a workout: a plan day (planId, dayIndex) or a quick workout (no planId).
@@ -2811,12 +2843,12 @@ app.addEventListener('input', e => {
     return;
   }
   if (s && t.dataset.f) {
+    // An upcoming set remembers which of its fields you typed: those stay, the rest keep adjusting.
     const r = workout.items[s.dataset.i].rows[s.dataset.j],
       f = t.dataset.f;
     const it = workout.items[s.dataset.i],
       v = t.value === '' ? '' : +t.value;
-    r.auto = false;
-    delete r.adj;
+    markTyped(r, f, v);
     if (f == 'p') {
       // % of 1RM typed: work out the kg in whole kilos (minus bodyweight where it's included), shown in the kg field.
       r.w = v === '' ? '' : it.ref > 0 ? Math.max(0, Math.round((v / 100) * it.ref - (it.bwo || 0))) : '';
@@ -3270,8 +3302,7 @@ const actions = {
       r.r = 0;
     }
     r.r = Math.max(1, Math.round(+r.r) + +d.d);
-    r.auto = false;
-    delete r.adj;
+    markTyped(r, 'r', r.r);
     $('[data-f=r]', s).value = fmt(r.r);
     saveWorkout();
     updateSetInfo(s);
