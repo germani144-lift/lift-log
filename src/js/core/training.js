@@ -111,16 +111,24 @@ function reference1RM(ex, testedPr, history) {
 }
 
 /* ---------- Suggestions for today's sets ----------
-   Double progression: keep the weight and add a rep each session; past the top of the rep range, go heavier
-   and start again at the bottom. Concretely, from the last session that had a working set in today's rep range:
+   Double progression: keep the weight and add a rep each session; past the top of the rep range, go heavier.
+   Concretely, from the last session that had a working set in today's rep range:
      - reps you could do at today's target RIR = that set's reps + its RIR − target RIR; aim for one more,
      - but stay within what your averaged strength says you can do at that weight (between that and +2),
-     - above the range: drop to the bottom of the range at a heavier weight (at least one step up),
+     - above the range: go up one weight step at a time until the reps fit the range again, but only while
+       the reps stay at or above hypertrophyFloor (8 in the RIR view); if even one step would drop below that,
+       keep the weight and keep adding reps. Never back to the bottom of a wide range (4 kg x 26 on 5–25
+       reps used to become 7 kg x 5),
      - below the range: bottom of the range at a lighter weight (at least one step down).
    With no set in range yet, the weight comes straight from your strength at the bottom of the range.
    Later sets aim for about one rep fewer every two sets, for fatigue. */
 
 const fatigueReps = setIndex => Math.floor(setIndex / 2);
+
+// The fewest reps a suggestion goes to when it makes the weight heavier. RIR view (hypertrophy): 8, or the
+// bottom of the rep range if that's higher. % view, and ranges that top out at 8 or below (e.g. 5–8): the
+// range's own bottom.
+const hypertrophyFloor = ex => (ex.mode != 'pct' && ex.hi > 8 ? Math.max(ex.lo, 8) : ex.lo);
 
 // n rows from makeRow(index). A plain loop on purpose: a set count that isn't a whole number (possible in an
 // imported plan) rounds up, e.g. 2.5 -> 3 rows. Array.from({ length: n }) would round down.
@@ -153,6 +161,7 @@ function suggestSets(ex, n, history) {
 
   const totals = sets.map(s => withBodyweight(ex, s));
   const strength = estimateStrength(totals, ex.lo, ex.hi);
+  const floor = hypertrophyFloor(ex);
   if (!strength) return { rows: repeat(n, () => ({ w: '', r: ex.lo, rir: ex.rir })), hint };
 
   // The heaviest working set in today's rep range, from the most recent session that has one.
@@ -164,6 +173,7 @@ function suggestSets(ex, n, history) {
         .sort((a, b) => b.w - a.w || b.r - a.r)[0] || null;
 
   const weightAtBottomOfRange = roundToStep(strength * fractionOf1RM(ex.lo, ex.rir), ex.inc);
+  const repsAtWeight = w => Math.round(repsAt(strength, w, ex.rir));
   let weight, reps;
   if (lastInRange) {
     const lastWeight = lastInRange.w;
@@ -173,8 +183,13 @@ function suggestSets(ex, n, history) {
     );
     weight = lastWeight;
     if (reps > ex.hi) {
-      reps = ex.lo;
-      weight = Math.max(weightAtBottomOfRange, roundToStep(lastWeight + ex.inc, ex.inc));
+      // Heavier, one step at a time, while the reps are above the range and stay at or above the floor.
+      for (let k = 0; k < 100 && reps > ex.hi; k++) {
+        const heavier = roundToStep(weight + ex.inc, ex.inc);
+        if (repsAtWeight(heavier) < floor) break;
+        weight = heavier;
+        reps = repsAtWeight(weight);
+      }
     } else if (reps < ex.lo) {
       reps = ex.lo;
       weight = Math.min(weightAtBottomOfRange, roundToStep(lastWeight - ex.inc, ex.inc));

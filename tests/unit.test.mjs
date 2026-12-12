@@ -104,11 +104,25 @@ test('a set count that isn’t a whole number rounds up (possible in imported pl
   assert.equal(T.suggestSets(bench, 2.5, []).rows.length, 3);
 });
 
-test('double progression: past the top of the range, heavier and back to the bottom', () => {
+test('double progression: past the top of the range, one step heavier with the reps you can do there', () => {
   // Last time 100x12 @ 2: next would be 13 > 12. Strength = 100 x (1 + 14/30) = 146.67.
-  // At 8 reps @ 2 RIR you can lift 146.67 x 0.75 = 110 -> 110 kg x 8.
+  // One step up, 102.5 kg: 30 x (146.67/102.5 - 1) - 2 = 10.9 -> 102.5 kg x 11 (not back to 8 reps).
   const g = T.suggestSets(bench, 1, history([[[100, 12, 2]]]));
-  assert.deepEqual(plain(g.rows.map(r => [r.w, r.r])), [[110, 8]]);
+  assert.deepEqual(plain(g.rows.map(r => [r.w, r.r])), [[102.5, 11]]);
+});
+
+test('wide range: heavier only while the reps stay at 8 or more', () => {
+  // Lateral raises, 5–25 reps, 1 kg steps. Last time 4 kg x 25 @ 2: strength 4 x (1 + 27/30) = 7.6, 4 kg -> 26 > 25.
+  // 5 kg: 30 x (7.6/5 - 1) - 2 = 13.6 -> 14 reps: in range and >= 8 -> 5 kg x 14 (it used to be 7 kg x 5).
+  const raises = { inc: 1, lo: 5, hi: 25, rir: 2 };
+  const g = T.suggestSets(raises, 1, history([[[4, 25, 2]]]));
+  assert.deepEqual(plain(g.rows.map(r => [r.w, r.r])), [[5, 14]]);
+  // With 2 kg steps, 6 kg would leave 30 x (7.6/6 - 1) - 2 = 6 reps (< 8): stay at 4 kg and add a rep.
+  const coarse = T.suggestSets({ ...raises, inc: 2 }, 1, history([[[4, 25, 2]]]));
+  assert.deepEqual(plain(coarse.rows.map(r => [r.w, r.r])), [[4, 26]]);
+  // % view: no 8-rep rule. 6 kg x 6 is in the range, so it goes heavier.
+  const pct = T.suggestSets({ ...raises, inc: 2, mode: 'pct' }, 1, history([[[4, 25, 2]]]));
+  assert.deepEqual(plain(pct.rows.map(r => [r.w, r.r])), [[6, 6]]);
 });
 
 test('double progression: below the bottom of the range, lighter and back to the bottom', () => {

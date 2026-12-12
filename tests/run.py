@@ -214,9 +214,9 @@ def suggestions_never_use_warmup_weights(app):
 @test
 def suggestions_move_weight_at_range_edges(app):
     app.new_exercise("Row", lo=6, hi=10)
-    app.seed_sets("Row", [[(60, 10, 2)] * 3] * 3)  # top of range at target RIR -> heavier, reset reps
+    app.seed_sets("Row", [[(60, 10, 2)] * 3] * 3)  # top of range at target RIR -> one step heavier, reps there
     w, r = app.suggest("Row")[0]
-    ok(w > 60 and r == 6, f"expected heavier weight at 6 reps, got {w}x{r}")
+    ok(w > 60 and 8 <= r <= 10, f"expected heavier weight with 8-10 reps (not back to 6), got {w}x{r}")
     app.new_exercise("Press", lo=8, hi=12)
     app.seed_sets("Press", [[(50, 6, 0)] * 3] * 3)  # couldn't reach the range -> lighter
     w, r = app.suggest("Press")[0]
@@ -480,7 +480,8 @@ def bodyweight_sets_count_toward_strength(app):
     app.new_exercise("Dips", inc=2, lo=6, hi=10)
     app.js("(async()=>{const e=state.ex[0];e.bwl=true;await dbPut('exercises',e);await loadState()})()")
     app.seed_sets("Dips", [[(0, 10, 2)] * 3] * 2)                     # 10 bodyweight dips @ 2 RIR, twice
-    eq(app.suggest("Dips")[0], [8, 6], "top of the range at bodyweight: add weight (+8 kg x 6), not just reps")
+    w, r = app.suggest("Dips")[0]
+    ok(w > 0 and 8 <= r <= 10, f"top of the range at bodyweight: add weight with 8-10 reps, not just reps; got +{w} kg x {r}")
     d = app.js("(async()=>{const d={app:'liftlog',v:1};for(const n of STORES)d[n]=await getAll(n);d.bw=bodyweight();return sanitizeBackup(d)})()")
     eq((d["bw"], d["exercises"][0]["bwl"]), (80, True), "backup keeps bodyweight and the flag")
 

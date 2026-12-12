@@ -142,7 +142,7 @@ async function addExerciseToWorkout(slot, week = 1) {
         : (orDefault(slot.rir, ex.rir) ?? 2),
     plannedPct = mode == 'pct' && slot.lines?.length,
     item = { exId: ex.id, mode, lo, hi, rirT: targetRir, rows: [], hint: '', bwo: bodyweightFor(ex) },
-    suggestion = suggestSets({ ...ex, lo, hi, rir: targetRir }, plannedPct ? 0 : slot.n || 3, history);
+    suggestion = suggestSets({ ...ex, mode, lo, hi, rir: targetRir }, plannedPct ? 0 : slot.n || 3, history);
   item.hint = suggestion.hint;
   if (mode == 'pct') {
     const ref = reference1RM(ex, state.pr[ex.id], history);
