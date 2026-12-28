@@ -731,6 +731,18 @@ def check_for_updates(app):
 
 
 @test
+def no_text_field_under_16px_so_iphone_does_not_zoom(app):
+    """iPhone Safari zooms in on a focused field under 16px and stays zoomed."""
+    small = "[...document.querySelectorAll('input:not([type=checkbox]):not([type=file]),select,textarea')].filter(e=>e.offsetParent&&parseFloat(getComputedStyle(e).fontSize)<16).map(e=>(e.id||e.dataset.f||e.className||e.tagName)+':'+getComputedStyle(e).fontSize)"
+    pages = [("Exercises", None), ("Plans", "[data-a=tplNew]"), ("Exercises", "[data-a=exNew]"), ("Exercises", "[data-a=settings]"), ("Train", "[data-a=start]")]
+    for tab, open_ in pages:
+        app.tab(tab)
+        if open_: app.click(open_)
+        eq(app.js(small), [], f"fields under 16px on {tab} {open_ or ''}")
+    eq(app.errors, [])
+
+
+@test
 def manifest_claims_only_this_app(app):
     """Chrome resolves the manifest id from the site root; it must come out as /lift-log/, not the whole site."""
     m = app.ctx.new_cdp_session(app.pg).send("Page.getAppManifest").get("manifest") or {}

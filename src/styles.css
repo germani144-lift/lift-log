@@ -204,6 +204,13 @@ textarea {
   font: inherit;
   color: inherit;
 }
+/* iPhone Safari zooms in on any text field under 16px when you tap it, and stays zoomed. Fields that inherit a
+   smaller label size (plan editor, Settings…) get 16px; fields styled bigger elsewhere keep their size. */
+input,
+select,
+textarea {
+  font-size: 16px;
+}
 button {
   -webkit-appearance: none;
   appearance: none;
@@ -908,7 +915,7 @@ select.pick {
 .set select.pick.ph,
 .eset select.pick.ph {
   font:
-    400 14px Bw,
+    400 16px Bw,
     system-ui,
     sans-serif;
   color: var(--m);
