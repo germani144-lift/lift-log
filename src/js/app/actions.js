@@ -38,7 +38,8 @@ const actions = {
     } catch {} // only this app's caches
     location.reload();
   },
-  backup: () => exportData(),
+  backup: () => exportData(new Set(['exercises', 'templates', 'sets']), true),
+  exportPick: () => exportData(tickedParts()),
   restore: () => $('#imp').click(),
   tab: async (s, d) => {
     picker = null;

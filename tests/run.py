@@ -782,6 +782,43 @@ def backup_round_trip_and_validation(app):
 
 
 @test
+def export_and_import_parts_add_without_replacing(app):
+    app.new_exercise("Squat"); app.new_exercise("Bench"); app.new_exercise("Curl")
+    app.seed_sets("Squat", [[(100, 5, 2)]]); app.seed_sets("Bench", [[(80, 8, 2)]])
+    app.js("""(async()=>{await dbPut('templates',{name:'Legs',weeks:4,active:true,runStart:Date.now(),
+      days:[{name:'D1',items:[{exId:exerciseById(state.ex.find(e=>e.name=='Squat').id).id,mode:'rir',n:3,lo:5,hi:8,rirW:[2]}]}]});await loadState()})()""")
+    # export only plans: the plan plus the one exercise it uses, nothing else
+    p = app.js("(async()=>buildExport(new Set(['templates'])))()")
+    eq((len(p["templates"]), [e["name"] for e in p["exercises"]], "sets" in p), (1, ["Squat"], False), "plans export carries only the exercises they use")
+    full = app.js("(async()=>buildExport(new Set(['exercises','templates','sets']),true))()")
+    # a friend's file: their own ids, one exercise named like mine, one new; history at their times
+    friend = {"app": "liftlog", "v": 1, "t": 1, "exercises": [{"id": 50, "name": " squat ", "mode": "rir", "inc": 2.5}, {"id": 51, "name": "Row", "mode": "rir", "inc": 2}],
+              "templates": [{"id": 9, "name": "Pull", "weeks": 6, "active": True, "days": [{"name": "D", "items": [{"exId": 51, "mode": "rir", "n": 3}, {"exId": 50, "mode": "rir", "n": 2}]}]}],
+              "sets": [{"id": 1, "exId": 50, "sess": 5, "t": 5, "w": 60, "r": 5, "rir": 2, "pd": "9:0"}, {"id": 2, "exId": 51, "sess": 5, "t": 6, "w": 40, "r": 10, "rir": 2, "pd": "7:0"}],
+              "pr_history": [{"id": 3, "exId": 51, "w": 70, "t": 7}]}
+    app.settings()
+    eq(app.pg.locator("[data-x]").count(), 3, "three parts to tick"); ok("Export & import" in app.pg.inner_text("main"), "section name")
+    app.pg.uncheck("[data-x=sets]")                                   # import plans and exercises, not history
+    ok(app.js("d=>mergeBackup(d,tickedParts())", friend), "import ran")
+    names = sorted(app.js("state.ex.map(e=>e.name)"))
+    eq(names, ["Bench", "Curl", "Row", "Squat"], "Squat matched by name, Row added, nothing of mine removed")
+    pull = app.js("state.tpl.find(t=>t.name=='Pull')")
+    eq([i["exId"] for i in pull["days"][0]["items"]], app.js("['Row','Squat'].map(n=>state.ex.find(e=>e.name==n).id)"), "plan points at my exercises")
+    eq((app.js("state.tpl.length"), app.js("state.sets.length")), (2, 2), "my plan and history untouched, no history imported")
+    app.pg.check("[data-x=sets]")
+    ok(app.js("d=>mergeBackup(d,tickedParts())", friend), "import with history")
+    eq(app.js("state.sets.length"), 4, "two friend sets added")
+    eq(sorted(app.js("state.sets.map(s=>s.pd).filter(Boolean)")), [f"{pull['id']}:0"], "plan link kept only for the imported plan")
+    eq(app.js("(async()=>(await getAll('pr_history')).length)()"), 1, "tested 1RM came with history")
+    ok(app.js("d=>mergeBackup(d,tickedParts())", friend), "import again")
+    eq((app.js("state.sets.length"), app.js("state.tpl.length"), app.js("state.ex.length")), (4, 2, 4), "importing the same file twice adds nothing")
+    ok(app.js("d=>mergeBackup(d,tickedParts())", full), "my own full backup")
+    eq((app.js("state.sets.length"), app.js("state.tpl.length")), (4, 2), "re-importing my own full backup adds nothing")
+    ok(not app.js("async d=>await applyBackup(d)", p), "a partial file can't replace everything")
+    eq(app.errors, [])
+
+
+@test
 def user_text_cannot_inject_html(app):
     """Security: names you type are shown as text, never run as code (XSS)."""
     evil = '<img src=x onerror="window.__pwned=1">'

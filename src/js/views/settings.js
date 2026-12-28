@@ -18,7 +18,14 @@ function renderSettings() {
  <label>Height<span class=row><input id=hti type=number step=any inputmode=decimal placeholder="cm" aria-label="Height in cm" value="${height() || ''}"><span class=m>cm</span></span></label></div>
  <div class=bmi id=bmi>${bmiText()}</div></div>
  ${githubBackupCard()}
- <div class=card><b>Manual backup</b><div class=m>${lastBackupTime() ? 'Last backup ' + ageText(lastBackupTime()) : 'No backup yet'}. Export saves everything to one file (share it to Drive, iCloud or Files). Import replaces all current data.</div>
- <div class=row><button class=b data-a=backup>Export</button><button class=b data-a=restore>Import</button></div><input type=file id=imp accept=".json,application/json" hidden></div>
+ <div class=card><b>Export &amp; import</b><div class=m>Pick what to export or import. Plans and history always bring the exercises they use.</div>
+ <label class=chk><input type=checkbox data-x=exercises checked> Exercises</label>
+ <label class=chk><input type=checkbox data-x=templates checked> Plans</label>
+ <label class=chk><input type=checkbox data-x=sets checked> History <span class=m>(sets and tested 1RMs)</span></label>
+ <div class=row style="margin-top:10px"><button class=b data-a=exportPick>Export</button><button class=b data-a=restore>Import</button></div>
+ <div class=m style="margin-top:8px">Import adds to what's here: nothing is replaced or deleted, and anything already here is skipped.</div>
+ <button class="b p" style="width:100%;margin-top:14px" data-a=backup>Full backup</button>
+ <div class=m style="margin-top:8px">${lastBackupTime() ? 'Last full backup ' + ageText(lastBackupTime()) : 'No full backup yet'}. Saves everything, including bodyweight and height, to one file (share it to Drive, iCloud or Files). To restore it, import it with everything ticked.</div>
+ <input type=file id=imp accept=".json,application/json" hidden></div>
  <div class=card><b>App</b><div class=m>Lift Log <span id=verl>v${VER}</span></div><button class=b style="width:100%;margin-top:8px" data-a=upd id=updb>Check for updates</button></div>`;
 }

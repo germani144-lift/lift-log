@@ -109,7 +109,8 @@ app.addEventListener('input', e => {
   }
 });
 app.addEventListener('change', e => {
-  if (e.target.id == 'imp') importData(e.target.files[0]);
+  if (e.target.id == 'imp')
+    importData(e.target.files[0]).finally(() => (e.target.value = '')); // same file again works
   else if (e.target.dataset.dpw != null) setDaysPerWeek(+e.target.value);
   else if (e.target.dataset.rr != null) render();
 });

@@ -23,10 +23,13 @@ Everything lives in the browser on your phone (IndexedDB), with optional automat
 - **Plans:** days per week, number of weeks, and per-day exercises planned by RIR or % of 1RM (see above). Old text-style % plans (`3*80%x5`) are converted automatically. Progress shows as a barbell bar on the Train page.
 - **Check for updates:** button in Settings. It asks the server which version it's serving (read from `sw.js`, which the build keeps equal to the app's `vX.Y`): "You're on the latest version", "Couldn't reach the server", or "Version vX.Y is available… Update now?", which refreshes the service worker, clears only Lift Log's own caches and reloads. Also a quick way to see whether GitHub Pages actually published a push.
 - **History:** month calendar of training days, every workout listed, and per-exercise charts (max weight and volume per session; touch, drag or hover to see each session's date and value). Tap **Edit workout** on any past workout to change its date or name, edit any set (weight, reps, RIR, warm-up), remove sets or exercises, or add sets and exercises. The workout in progress is edited from the Train tab instead.
-- **Settings** (⚙ top right of every tab; hidden during a workout): your weight and height with BMI (WHO ranges; muscle counts as weight), automatic and manual backup, the app version and **Check for updates**. Weight and height are included in backups.
+- **Settings** (⚙ top right of every tab; hidden during a workout): your weight and height with BMI (WHO ranges; muscle counts as weight), automatic backup, **Export & import**, the app version and **Check for updates**. Weight and height are included in backups.
 - **Exercises:** alphabetical list with a search box. Each exercise has its weight increment, warm-up sets, current 1RM and lifetime PB, plus the rep range and target RIR used for quick workouts (plans set their own).
 - **Navigation:** swipe left/right between tabs; the phone's back gesture closes the open page. The bottom bar is fixed and only the page above it scrolls; each tab opens at the top, and going back from an exercise returns you to the same place in the list.
-- **Backup:** automatic backup to a private GitHub repo (fine-grained token, Contents read/write on that repo only), plus manual export/import of a JSON file.
+- **Backup:** automatic backup to a private GitHub repo (fine-grained token, Contents read/write on that repo only), plus **Export & import** in Settings:
+  - Tick any combination of **Exercises**, **Plans** and **History** (sets and tested 1RMs), then **Export** to save them to a file, e.g. to send plans to a friend. Plans and history always carry the exercises they use.
+  - **Import** adds the ticked parts of a file to what's on the phone: nothing is replaced or deleted. Exercises are matched by name (yours stay as they are), and anything already there is skipped, so importing the same file twice adds nothing.
+  - **Full backup** saves everything, including bodyweight and height, to one file. To restore it, import it with everything ticked. Restore from the automatic GitHub backup still replaces everything.
 
 ## How it works
 
