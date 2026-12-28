@@ -685,7 +685,7 @@ def settings_page_body_and_bmi(app):
     ok("#bwi" and app.pg.locator("#bwi").count() == 0, "bodyweight is no longer on the Exercises tab")
     app.click("[data-a=settings]")
     txt = app.pg.inner_text("main")
-    for w in ("Settings", "Automatic backup", "Manual backup", "Check for updates"):
+    for w in ("Settings", "Automatic backup", "Export & import", "Full backup", "Check for updates"):
         ok(w in txt, f"Settings shows {w}")
     ok("Enter weight and height" in app.pg.inner_text("#bmi"), "no BMI without height")
     app.fill("#bwi", 80); app.pg.locator("#bwi").dispatch_event("input")
