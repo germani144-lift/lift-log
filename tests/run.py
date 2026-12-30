@@ -498,7 +498,7 @@ def heavier_set_raises_the_next_sets(app):
     eq(app.js("workout.items[0].rows[0].rir"), 2, "RIR at the target")
     app.click(row + "[data-a=log]")
     rows = app.js("workout.items[0].rows")
-    eq([(r["w"], r["r"]) for r in rows[1:]], [(6, 21), (6, 20)], "6 kg x 22 @ 2 RIR: the next sets go to 6 kg, reps from your strength")
+    eq([(r["w"], r["r"]) for r in rows[1:]], [(6, 21), (6, 21)], "6 kg x 22 @ 2 RIR: the next sets go to 6 kg, reps from your strength (learned rep constant: 15 to start)")
     eq((app.pg.input_value('.set[data-j="1"] >> input[data-f=w]'), "adjusted" in app.pg.inner_text('.set[data-j="1"] .inf')), ("6", True), "shown and marked adjusted")
     eq(app.errors, [])
 
@@ -516,7 +516,7 @@ def lighter_set_next_sets_follow_with_realistic_reps(app):
     app.pg.locator(row + "input[data-f=w]").fill("4"); app.pg.locator(row + "input[data-f=r]").fill("22")
     app.pg.select_option(row + "[data-f=rir]", "4")
     app.click(row + "[data-a=log]")
-    eq([(r["w"], r["r"]) for r in app.js("workout.items[0].rows")[1:]], [(4, 23), (4, 22), (4, 22)],
+    eq([(r["w"], r["r"]) for r in app.js("workout.items[0].rows")[1:]], [(4, 23), (4, 23), (4, 22)],
        "4 kg x 22 @ 4 RIR: the next sets stay at 4 kg with the reps you can do there, not 5 kg x 12")
     eq(app.errors, [])
 
@@ -531,8 +531,8 @@ def emptied_weight_gets_filled_in_after_the_previous_set(app):
     app.pg.locator(row(0) + "input[data-f=w]").fill("44"); app.pg.locator(row(0) + "input[data-f=r]").fill("13")
     app.pg.select_option(row(0) + "[data-f=rir]", "5")
     app.click(row(0) + "[data-a=log]")
-    eq((app.pg.input_value(row(1) + "input[data-f=w]"), app.pg.input_value(row(1) + "input[data-f=r]")), ("48", "11"),
-       "set 2 gets a weight and reps from set 1 (44 x 13 @ 5)")
+    eq((app.pg.input_value(row(1) + "input[data-f=w]"), app.pg.input_value(row(1) + "input[data-f=r]")), ("50", "12"),
+       "set 2 gets a weight and reps from set 1 (44 x 13 @ 5; with the starting rep constant reps hold up, so 50 x 12)")
     app.pg.locator(row(2) + "input[data-f=w]").fill("40")          # type a weight on set 3: it stays, reps follow
     app.click(row(1) + "[data-a=log]")
     eq(app.pg.input_value(row(2) + "input[data-f=w]"), "40", "a weight you typed stays")
@@ -540,6 +540,23 @@ def emptied_weight_gets_filled_in_after_the_previous_set(app):
     app.js("(()=>{const r=workout.items[0].rows[2];delete r.ownW;delete r.ownR;r.w='';r.auto=false;saveWorkout()})()")
     app.click(row(1) + "[data-a=undo]"); app.click(row(1) + "[data-a=log]")
     ok(app.pg.input_value(row(2) + "input[data-f=w]") != "", "an emptied weight from an older version is filled in too")
+    eq(app.errors, [])
+
+
+@test
+def exercise_page_shows_how_reps_hold_up(app):
+    app.new_exercise("Raises", inc=1, lo=10, hi=20)
+    app.click("[data-a=exOpen]")
+    t = app.pg.inner_text("main")
+    ok("How reps hold up" in t and "starting value" in t, "new exercise: starting value explained")
+    app.click("[data-a=back]")
+    app.seed_sets("Raises", [[(4, 20, 2), (5, 13, 2)]] * 3)
+    app.click("[data-a=exOpen]")
+    ok("learned from 3 pairs" in app.pg.inner_text("main"), "after weight changes near failure: learned")
+    app.click("[data-a=back]"); app.tab("Train"); app.click("[data-a=start]"); app.click("[data-a=pickAdd]"); app.click("#plist .chip")
+    k = app.js("workout.items[0].repK")
+    ok(k < 15, f"the workout uses the learned value (got {k})")
+    app.click("[data-a=mode][data-m=pct]"); app.pg.wait_for_timeout(100)
     eq(app.errors, [])
 
 

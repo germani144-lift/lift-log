@@ -9,7 +9,7 @@ import vm from 'node:vm';
 const NAMES = [
   'fractionOf1RM', 'estimate1RM', 'repsAt', 'hasRir', 'isMaxTest', 'isWorkingSet', 'roundToStep', 'clamp',
   'recencyWeightedAverage', 'withBodyweight', 'toLoadedWeight', 'estimateStrength', 'strengthTrend',
-  'reference1RM', 'suggestSets', 'adjustRemainingSetsPct', 'adjustRemainingSetsRir', 'setInfo',
+  'reference1RM', 'suggestSets', 'learnRepConstant', 'repsLostPer10Percent', 'adjustRemainingSetsPct', 'adjustRemainingSetsRir', 'setInfo',
 ];
 // training.js reads one value from outside: your current bodyweight (from Settings).
 let currentBodyweight = 0;
@@ -261,6 +261,36 @@ test('RIR view: when the weight can’t move enough, the reps follow what you ca
   const noStep = item('rir', [[4, 22, 4], [4, 12, 2]]);
   T.adjustRemainingSetsRir(noStep, 0, { inc: 0, lo: 8, hi: 12, rir: 2 });
   assert.deepEqual([noStep.rows[1].w, noStep.rows[1].r], [5, 12]);
+});
+
+test('learned rep constant: starts at 15, learns from near-failure weight changes within a workout', () => {
+  assert.deepEqual(plain(T.learnRepConstant(bench, [])), { k: 15, n: 0 }, 'no evidence: starting value');
+  // A lifter whose reps follow k = 10 exactly: 4 kg x 20 @ 2, then 5 kg at @ 2 within the same workout.
+  // At k = 10: e = 4 x (1 + 22/10) = 12.8, x 0.985 = 12.61 -> at 5 kg: 10 x (12.61/5 - 1) - 2 = 13.2 -> 13 reps.
+  const ex = { inc: 1, lo: 8, hi: 25, rir: 2 };
+  const pairs = n => history(Array.from({ length: n }, () => [[4, 20, 2], [5, 13, 2]]));
+  const one = T.learnRepConstant(ex, pairs(1)), many = T.learnRepConstant(ex, pairs(20));
+  assert.equal(one.n, 1);
+  assert.ok(one.k > 13 && one.k < 15, `one pair only nudges it from 15 (got ${one.k})`);
+  // 13 is 13.2 rounded, so the best fit is a little above 10; 20 pairs vs the 5-pair pull towards 15 -> about 11.7.
+  assert.ok(many.k > 10 && many.k < 12.5 && many.k < one.k, `20 pairs get close to 10 (got ${many.k})`);
+  // Easy sets (RIR above 3) and changes between workouts don't count.
+  assert.equal(T.learnRepConstant(ex, history([[[4, 20, 4], [5, 13, 4]]])).n, 0, 'RIR 4: not evidence');
+  assert.equal(T.learnRepConstant(ex, history([[[4, 20, 2]], [[5, 13, 2]]])).n, 0, 'different workouts: not evidence');
+  // Limits: data claiming reps don't drop at all stays at the floor.
+  assert.ok(T.learnRepConstant(ex, history(Array.from({ length: 50 }, () => [[4, 20, 2], [6, 20, 2]]))).k >= 6);
+});
+
+test('a smaller rep constant means reps hold up when the weight goes up', () => {
+  // 10 reps @ 2: capacity 12. 10% heavier at k = 30: 30 x ((1 + 12/30) / 1.1 - 1) = 8.18 -> 6.18 reps: 3.82 fewer.
+  near(T.repsLostPer10Percent(30, 10, 2), 10 - (30 * (1.4 / 1.1 - 1) - 2), 'standard: about 3.8');
+  assert.ok(T.repsLostPer10Percent(10, 10, 2) < T.repsLostPer10Percent(30, 10, 2));
+  // Same history, learned k: more reps at the same weight than the standard formula predicts.
+  const raises = { inc: 1, lo: 5, hi: 25, rir: 2 };
+  const h = history([[[4, 25, 2]]]);
+  assert.deepEqual(plain(T.suggestSets(raises, 1, h).rows.map(r => [r.w, r.r])), [[5, 14]], 'standard: 5 kg x 14');
+  // k = 12: 4 x (1 + 27/12) = 13 -> at 5 kg: 12 x (13/5 - 1) - 2 = 17.2 -> 5 kg x 17.
+  assert.deepEqual(plain(T.suggestSets({ ...raises, repK: 12 }, 1, h).rows.map(r => [r.w, r.r])), [[5, 17]], 'k = 12: 5 kg x 17');
 });
 
 test('% view: weights follow today’s strength vs your usual at that rep count, max ±10%', () => {

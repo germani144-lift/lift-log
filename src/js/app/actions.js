@@ -361,6 +361,8 @@ const actions = {
       it.refEst = ref.est;
     }
     it.mode = d.m;
+    // The RIR view adjusts with the exercise's learned rep constant (the % view doesn't use it).
+    if (d.m == 'rir') it.repK = learnRepConstant(ex, await getAll('sets', 'ex', ex.id)).k;
     saveWorkout();
     render();
     rememberTrackingMode(ex, d.m);

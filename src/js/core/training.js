@@ -16,10 +16,13 @@
 
 // The fraction of your 1RM you can lift for `reps` with `rir` reps still in the tank. This is Epley's
 // formula, counting the reps you had left as reps you could have done: 1 / (1 + (reps + RIR) / 30).
-const fractionOf1RM = (reps, rir) => 1 / (1 + (reps + rir) / 30);
-const estimate1RM = (weight, reps, rir) => weight / fractionOf1RM(reps, rir);
+// k is that formula's 30. Everything called "1RM" uses 30 (EPLEY); RIR suggestions use the exercise's learned
+// rep constant instead (see learnRepConstant), because that number is about how reps trade against weight.
+const EPLEY = 30;
+const fractionOf1RM = (reps, rir, k = EPLEY) => 1 / (1 + (reps + rir) / k);
+const estimate1RM = (weight, reps, rir, k = EPLEY) => weight / fractionOf1RM(reps, rir, k);
 // The same formula solved for reps: how many reps a lifter with this 1RM can do at `weight`, leaving `rir`.
-const repsAt = (oneRM, weight, rir) => 30 * (oneRM / weight - 1) - rir;
+const repsAt = (oneRM, weight, rir, k = EPLEY) => k * (oneRM / weight - 1) - rir;
 
 const hasRir = set => set.rir !== '' && set.rir != null && +set.rir >= 0 && +set.rir <= 10;
 // One rep with nothing left counts as a tested 1RM.
@@ -66,11 +69,11 @@ const RIR_CHOICES = [0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5, 6];
 /* ---------- Strength ---------- */
 
 // Your best e1RM in each session, oldest session first. `include` picks which working sets count.
-function bestE1rmPerSession(sets, include) {
+function bestE1rmPerSession(sets, include, k = EPLEY) {
   const best = new Map();
   for (const s of sets)
     if (isWorkingSet(s) && include(s))
-      best.set(s.sess, Math.max(best.get(s.sess) || 0, estimate1RM(s.w, s.r, s.rir)));
+      best.set(s.sess, Math.max(best.get(s.sess) || 0, estimate1RM(s.w, s.r, s.rir, k)));
   return [...best.values()];
 }
 
@@ -78,9 +81,9 @@ function bestE1rmPerSession(sets, include) {
    Sets close to today's rep range (±3 reps) are preferred, so a heavy-triples day doesn't inflate a suggestion
    for a light day of 12s. Falls back to all working sets, and returns null with no history.
    `sets` must be sorted oldest first. */
-function estimateStrength(sets, repsLo, repsHi) {
+function estimateStrength(sets, repsLo, repsHi, k = EPLEY) {
   const average = include => {
-    const best = bestE1rmPerSession(sets, include).slice(-4);
+    const best = bestE1rmPerSession(sets, include, k).slice(-4);
     return best.length ? recencyWeightedAverage(best) : null;
   };
   return average(s => s.r >= repsLo - 3 && s.r <= repsHi + 3) ?? average(() => true);
@@ -109,6 +112,53 @@ function reference1RM(ex, testedPr, history) {
   const strength = estimateStrength(sets, -99, 999);
   return strength ? { w: Math.round(strength * 10) / 10, est: true } : null;
 }
+
+/* ---------- Learning how reps trade against weight, per exercise ----------
+   The 30 in the formula is a population average that fits heavy, low-rep lifts. Many lifters (and most
+   isolation exercises at high reps) lose far fewer reps when the weight goes up. So each exercise learns its
+   own number k from your history:
+     - evidence: two sets in a row in the same workout at different weights, both rated RIR 3 or less (ratings
+       far from failure are unreliable), not warm-ups;
+     - for each candidate k, predict the second set's reps from the first (1.5% fatigue between them) and keep
+       the k with the smallest squared error;
+     - shrink towards the starting value with the weight of REP_K_PRIOR_PAIRS pairs, so a handful of pairs only
+       nudges it, and keep it within REP_K_MIN–REP_K_MAX.
+   Smaller k = reps hold up better when the weight goes up. Comparing across workouts would mix in getting
+   stronger or weaker, so only sets within one workout count. Nothing is stored: it's worked out from history. */
+const REP_K_START = 15, // where every exercise starts (all the exercises checked pointed well below 30)
+  REP_K_MIN = 6,
+  REP_K_MAX = 40,
+  REP_K_PRIOR_PAIRS = 5;
+
+function repConstantPairs(ex, history) {
+  const usable = s => !s.wu && hasRir(s) && +s.rir <= 3 && +s.r > 0 && +s.w > 0,
+    bySession = new Map();
+  for (const s of sortedHistory(history).map(s => withBodyweight(ex, s)))
+    if (usable(s)) (bySession.get(s.sess) || bySession.set(s.sess, []).get(s.sess)).push(s);
+  const pairs = [];
+  for (const sets of bySession.values())
+    for (let i = 1; i < sets.length; i++) if (sets[i].w !== sets[i - 1].w) pairs.push([sets[i - 1], sets[i]]);
+  return pairs;
+}
+
+// { k, n: pairs it learned from }.
+function learnRepConstant(ex, history) {
+  const pairs = repConstantPairs(ex, history);
+  if (!pairs.length) return { k: REP_K_START, n: 0 };
+  const error = k =>
+    pairs.reduce((sum, [a, b]) => {
+      const predicted = repsAt(estimate1RM(a.w, +a.r, +a.rir, k) * 0.985, b.w, +b.rir, k);
+      return sum + (b.r - predicted) ** 2;
+    }, 0);
+  let best = REP_K_MIN;
+  for (let k = REP_K_MIN; k <= REP_K_MAX; k += 0.5) if (error(k) < error(best)) best = k;
+  const n = pairs.length,
+    k = Math.exp((n * Math.log(best) + REP_K_PRIOR_PAIRS * Math.log(REP_K_START)) / (n + REP_K_PRIOR_PAIRS));
+  return { k: clamp(Math.round(k * 10) / 10, REP_K_MIN, REP_K_MAX), n };
+}
+
+// How many reps going 10% heavier costs, for showing what was learned (at `reps` reps, `rir` RIR).
+const repsLostPer10Percent = (k, reps, rir) => reps - repsAt(estimate1RM(1, reps, rir, k), 1.1, rir, k);
 
 /* ---------- Suggestions for today's sets ----------
    Double progression: keep the weight and add a rep each session; past the top of the rep range, go heavier.
@@ -160,7 +210,8 @@ function suggestSets(ex, n, history) {
   }
 
   const totals = sets.map(s => withBodyweight(ex, s));
-  const strength = estimateStrength(totals, ex.lo, ex.hi);
+  const rk = ex.repK ?? EPLEY; // the exercise's learned rep constant (callers pass it in ex.repK)
+  const strength = estimateStrength(totals, ex.lo, ex.hi, rk);
   const floor = hypertrophyFloor(ex);
   if (!strength) return { rows: repeat(n, () => ({ w: '', r: ex.lo, rir: ex.rir })), hint };
 
@@ -172,13 +223,13 @@ function suggestSets(ex, n, history) {
         .filter(s => s.sess == sessions[k] && isWorkingSet(s) && s.r >= ex.lo && s.r <= ex.hi)
         .sort((a, b) => b.w - a.w || b.r - a.r)[0] || null;
 
-  const weightAtBottomOfRange = roundToStep(strength * fractionOf1RM(ex.lo, ex.rir), ex.inc);
-  const repsAtWeight = w => Math.round(repsAt(strength, w, ex.rir));
+  const weightAtBottomOfRange = roundToStep(strength * fractionOf1RM(ex.lo, ex.rir, rk), ex.inc);
+  const repsAtWeight = w => Math.round(repsAt(strength, w, ex.rir, rk));
   let weight, reps;
   if (lastInRange) {
     const lastWeight = lastInRange.w;
     reps = nextReps(
-      Math.round(repsAt(strength, lastWeight, ex.rir)),
+      Math.round(repsAt(strength, lastWeight, ex.rir, rk)),
       lastInRange.r + lastInRange.rir - ex.rir,
     );
     weight = lastWeight;
@@ -330,7 +381,8 @@ function adjustRemainingSetsRir(item, j, ex) {
     logged = withBodyweight(ex, loggedRow),
     loggedWeight = !loggedRow.wu && +logged.w > 0 ? +logged.w : 0, // total load
     canAdjust = tellsStrength(logged),
-    today = canAdjust ? estimate1RM(+logged.w, +logged.r, +logged.rir) : 0,
+    rk = item.repK ?? EPLEY, // the exercise's learned rep constant, set when the exercise was added
+    today = canAdjust ? estimate1RM(+logged.w, +logged.r, +logged.rir, rk) : 0,
     step = ex.inc > 0 ? ex.inc : DEFAULT_STEP;
 
   let setsAhead = 0;
@@ -351,12 +403,12 @@ function adjustRemainingSetsRir(item, j, ex) {
     }
 
     const strength = today * Math.pow(0.985, ++setsAhead); // about 1.5% weaker per set, for fatigue
-    const repsAtWeight = w => Math.max(1, Math.round(repsAt(strength, w, +row.rir)));
+    const repsAtWeight = w => Math.max(1, Math.round(repsAt(strength, w, +row.rir, rk)));
     let weight = base,
       reps = +row.r;
     if (keepReps) {
       // You set the reps: the weight you can do them with at the target RIR.
-      weight = roundToStep(strength * fractionOf1RM(reps, +row.rir), step);
+      weight = roundToStep(strength * fractionOf1RM(reps, +row.rir, rk), step);
     } else if (keepWeight) {
       reps = repsAtWeight(weight); // you set the weight: the reps you can do with it
     } else {

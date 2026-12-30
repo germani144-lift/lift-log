@@ -101,6 +101,19 @@ function showChartTip(e) {
 addEventListener('pointermove', showChartTip);
 addEventListener('pointerdown', showChartTip);
 
+// What the RIR suggestions learned about this exercise (see learnRepConstant in training.js).
+function repConstantCard(e, history) {
+  if (!(e.inc > 0)) return '';
+  const { k, n } = learnRepConstant(e, history),
+    mid = Math.round(((+e.lo || 8) + (+e.hi || 12)) / 2),
+    lost = repsLostPer10Percent(k, mid, +(e.rir ?? 2)),
+    epley = repsLostPer10Percent(EPLEY, mid, +(e.rir ?? 2));
+  const how = n
+    ? `learned from ${n} pair${n == 1 ? '' : 's'} of sets at different weights in the same workout, rated RIR 3 or less`
+    : 'starting value: it learns when you change the weight between sets in a workout and rate them RIR 3 or less';
+  return `<div class=card><b>How reps hold up</b><div class=m>Going 10% heavier at ${mid} reps costs about <b>${fmt(Math.round(lost * 10) / 10)} reps</b> here (the standard formula says ${fmt(Math.round(epley * 10) / 10)}). RIR suggestions use this; ${how}.</div></div>`;
+}
+
 function renderExerciseDetail() {
   const e = draft;
   if (e.cur === undefined) e.cur = e.id ? (state.pr[e.id]?.w ?? '') : '';
@@ -126,6 +139,7 @@ function renderExerciseDetail() {
       )
       .join('') || '<p class=m>None yet.</p>') +
     `<div class=row><input id=prw type=number step=any inputmode=decimal placeholder="Tested 1RM"><input id=prd type=date value="${new Date().toISOString().slice(0, 10)}"><button class=b data-a=prAdd>Add PR</button></div></div>`;
+  h += repConstantCard(e, state.hist);
   const ses = groupSessions(state.hist);
   h +=
     `<div class=card><b>History</b>` +
